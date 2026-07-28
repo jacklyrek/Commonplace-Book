@@ -490,6 +490,26 @@ details.reflection textarea {
 
 .detail-dates { color: var(--muted); font-size: 0.78rem; padding: 14px 0 0; border-top: 1px solid var(--line); }
 
+/* ---------- Shuffle ---------- */
+
+.shuffle-stage {
+  min-height: calc(100vh - 260px);
+  display: flex;
+  align-items: center;
+  padding: 12px 0 24px;
+}
+
+.shuffle-card {
+  width: 100%;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.shuffle-quote {
+  font-size: 1.35rem;
+}
+
 /* ---------- Browse ---------- */
 
 .browse-section { margin-top: 20px; }

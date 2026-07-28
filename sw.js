@@ -2,7 +2,7 @@
 // including photo→OCR capture — works fully offline (§9). Cache-first for all
 // same-origin GETs. VERSION is auto-stamped with the commit SHA at deploy time
 // (see .github/workflows/deploy.yml); the value below is just a local fallback.
-const VERSION = 'cb-v12';
+const VERSION = 'cb-v13';
 const CACHE = `commonplace-${VERSION}`;
 
 const ASSETS = [
@@ -24,6 +24,7 @@ const ASSETS = [
   './js/views/entryDetail.js',
   './js/views/browse.js',
   './js/views/settings.js',
+  './js/views/shuffle.js',
   './vendor/idb/idb.js',
   './vendor/cropperjs/cropper.min.js',
   './vendor/cropperjs/cropper.min.css',

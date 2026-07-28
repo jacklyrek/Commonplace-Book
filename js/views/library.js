@@ -1,7 +1,7 @@
 // Library (home) — §8.1: reverse-chron list, search, filter chips, sort, star
 // filter, resurface-random, floating "+".
-import { listEntriesFull, randomEntry, toggleStar, tagCounts, listTags } from '../store.js';
-import { h, icon, fmtDate, debounce, toast, topbar } from '../ui.js';
+import { listEntriesFull, toggleStar, tagCounts, listTags } from '../store.js';
+import { h, icon, fmtDate, debounce, topbar } from '../ui.js';
 
 // Kept across navigations so Browse can hand off a tag filter and back-nav
 // returns to the same filtered view.
@@ -344,19 +344,17 @@ export async function renderLibrary(container) {
     }, 120),
   });
 
-  const resurface = async () => {
-    const entry = await randomEntry();
-    if (!entry) return toast('Nothing to resurface yet — add an entry first.');
-    location.hash = `#/entry/${entry.id}`;
-  };
-
   container.append(
     topbar({
       title: 'Commonplace Book',
       actions: [
         h(
           'button',
-          { class: 'iconbtn', 'aria-label': 'Resurface a random entry', onclick: resurface },
+          {
+            class: 'iconbtn',
+            'aria-label': 'Shuffle through quotes',
+            onclick: () => (location.hash = '#/shuffle'),
+          },
           icon('shuffle')
         ),
       ],

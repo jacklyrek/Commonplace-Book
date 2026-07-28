@@ -4,6 +4,7 @@ import { renderEntryForm } from './views/entryForm.js';
 import { renderEntryDetail } from './views/entryDetail.js';
 import { renderBrowse } from './views/browse.js';
 import { renderSettings } from './views/settings.js';
+import { renderShuffle } from './views/shuffle.js';
 import { icon, toast } from './ui.js';
 import { initAutoSync } from './sync.js';
 
@@ -13,6 +14,7 @@ const ROUTES = [
   { pattern: /^edit\/(.+)$/, view: renderEntryForm, tab: null },
   { pattern: /^entry\/(.+)$/, view: renderEntryDetail, tab: null },
   { pattern: /^browse$/, view: renderBrowse, tab: 'browse' },
+  { pattern: /^shuffle$/, view: renderShuffle, tab: null },
   { pattern: /^settings$/, view: renderSettings, tab: 'settings' },
 ];
 

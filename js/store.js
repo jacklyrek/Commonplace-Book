@@ -76,13 +76,6 @@ export async function deleteEntry(id) {
   scheduleSync();
 }
 
-export async function randomEntry() {
-  const db = await dbPromise;
-  const ids = await db.getAllKeys('entries');
-  if (!ids.length) return null;
-  return db.get('entries', ids[Math.floor(Math.random() * ids.length)]);
-}
-
 /* ---------------- tags ---------------- */
 
 export async function listTags(kind) {
