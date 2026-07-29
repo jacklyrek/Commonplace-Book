@@ -501,9 +501,6 @@ details.reflection textarea {
 
 .shuffle-card {
   width: 100%;
-  cursor: pointer;
-  -webkit-user-select: none;
-  user-select: none;
 }
 
 .shuffle-quote {

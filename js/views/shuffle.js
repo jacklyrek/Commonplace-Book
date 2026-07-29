@@ -68,16 +68,21 @@ export async function renderShuffle(container) {
     }
     if (entry.page) sourceBits.push(`${sourceBits.length ? ' · ' : ''}p. ${entry.page}`);
 
+    // replaceChildren (like container.append) stringifies a null argument to
+    // the text "null" instead of skipping it, so filter absent sections out
+    // first — see the same note in entryDetail.js.
     card.replaceChildren(
-      h('blockquote', { class: 'detail-quote shuffle-quote' }, entry.quote),
-      sourceBits.length ? h('div', { class: 'detail-source' }, ...sourceBits) : null,
-      entry.topics.length
-        ? h(
-            'div',
-            { class: 'topicgrid' },
-            entry.topics.map((t) => h('span', { class: 'chip small' }, t.name))
-          )
-        : null
+      ...[
+        h('blockquote', { class: 'detail-quote shuffle-quote' }, entry.quote),
+        sourceBits.length ? h('div', { class: 'detail-source' }, ...sourceBits) : null,
+        entry.topics.length
+          ? h(
+              'div',
+              { class: 'topicgrid' },
+              entry.topics.map((t) => h('span', { class: 'chip small' }, t.name))
+            )
+          : null,
+      ].filter((s) => s != null)
     );
   }
 
@@ -86,29 +91,6 @@ export async function renderShuffle(container) {
     if (!deck.length) reshuffle(entries);
     renderCurrent();
   }
-
-  // Tap the card, or swipe in any direction, to draw the next quote.
-  card.addEventListener('click', next);
-
-  let touchStartX = 0;
-  let touchStartY = 0;
-  stage.addEventListener(
-    'touchstart',
-    (e) => {
-      touchStartX = e.touches[0].clientX;
-      touchStartY = e.touches[0].clientY;
-    },
-    { passive: true }
-  );
-  stage.addEventListener(
-    'touchend',
-    (e) => {
-      const dx = e.changedTouches[0].clientX - touchStartX;
-      const dy = e.changedTouches[0].clientY - touchStartY;
-      if (Math.hypot(dx, dy) > 40) next();
-    },
-    { passive: true }
-  );
 
   container.append(
     topbar({ title: 'Shuffle', back: true, actions: [starBtn] }),
