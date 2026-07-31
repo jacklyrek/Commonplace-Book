@@ -1,8 +1,11 @@
 // Shuffle — browse full, untruncated quotes in random order, one at a time.
+// Draws from the library's current filters (search, starred, tags) so shuffling
+// from a filtered view stays inside that set.
 // Uses a shuffle-bag: a fresh random order is dealt out and exhausted before
 // reshuffling, so every entry surfaces once per round instead of true random
 // picks clustering repeats.
-import { listEntriesFull, toggleStar } from '../store.js';
+import { listEntriesFull, listTags, toggleStar } from '../store.js';
+import { libraryState, applyFilters } from './library.js';
 import { h, icon, topbar } from '../ui.js';
 
 let deck = [];
@@ -19,27 +22,27 @@ function reshuffle(entries) {
   }
 }
 
-export async function renderShuffle(container) {
-  const entries = await listEntriesFull();
+// Human-readable labels for whatever the library is currently filtering by.
+function filterLabels(allTags) {
+  const bits = [];
+  if (libraryState.star) bits.push({ name: 'Starred', kind: 'star' });
+  for (const t of allTags) {
+    if (libraryState.tagIds.has(t.id)) bits.push({ name: t.name, kind: t.kind });
+  }
+  if (libraryState.q) bits.push({ name: `“${libraryState.q}”`, kind: 'search' });
+  return bits;
+}
 
-  if (!entries.length) {
-    container.append(
-      topbar({ title: 'Shuffle', back: true }),
-      h(
-        'div',
-        { class: 'empty' },
-        h('div', { class: 'bigicon' }, icon('book')),
-        h('h2', {}, 'Nothing to shuffle yet'),
-        h('p', {}, 'Add a few entries first, then come back to browse them at random.')
-      )
-    );
-    return;
+export async function renderShuffle(container) {
+  const [allEntries, allTags] = await Promise.all([listEntriesFull(), listTags()]);
+
+  // Drop stale tag filters (tag may have been orphaned by deletions), same as
+  // the library does — otherwise a deleted tag silently empties the pool.
+  for (const id of [...libraryState.tagIds]) {
+    if (!allTags.some((t) => t.id === id)) libraryState.tagIds.delete(id);
   }
 
-  reshuffle(entries);
-
-  const card = h('div', { class: 'shuffle-card' });
-  const stage = h('div', { class: 'shuffle-stage' }, card);
+  let pool = [];
 
   const starBtn = h(
     'button',
@@ -54,6 +57,15 @@ export async function renderShuffle(container) {
       },
     },
     icon('star')
+  );
+
+  const card = h('div', { class: 'shuffle-card' });
+  const stage = h('div', { class: 'shuffle-stage' }, card);
+  const chiprow = h('div', { class: 'chiprow shuffle-filters' });
+  const savebar = h(
+    'div',
+    { class: 'savebar' },
+    h('button', { class: 'btn primary block', onclick: next }, icon('shuffle'), 'Next quote')
   );
 
   function renderCurrent() {
@@ -88,24 +100,79 @@ export async function renderShuffle(container) {
 
   function next() {
     deck.shift();
-    if (!deck.length) reshuffle(entries);
+    if (!deck.length) reshuffle(pool);
+    renderCurrent();
+  }
+
+  function renderEmpty(...children) {
+    starBtn.hidden = true;
+    savebar.hidden = true;
+    card.replaceChildren(h('div', { class: 'empty' }, ...children));
+  }
+
+  // Recomputes the pool from the library's filters and starts a fresh round.
+  function start() {
+    pool = applyFilters([...allEntries]);
+    const labels = filterLabels(allTags);
+
+    chiprow.hidden = labels.length === 0;
+    chiprow.replaceChildren(
+      ...(labels.length
+        ? [
+            h('span', { class: 'shuffle-filters-label' }, 'Filtered by'),
+            ...labels.map((l) =>
+              h(
+                'span',
+                { class: 'chip small' },
+                l.kind === 'book' ? icon('book') : l.kind === 'star' ? icon('star') : null,
+                l.name
+              )
+            ),
+          ]
+        : [])
+    );
+
+    if (!pool.length) {
+      if (!allEntries.length) {
+        renderEmpty(
+          h('div', { class: 'bigicon' }, icon('book')),
+          h('h2', {}, 'Nothing to shuffle yet'),
+          h('p', {}, 'Add a few entries first, then come back to browse them at random.')
+        );
+      } else {
+        renderEmpty(
+          h('h2', {}, 'No matches'),
+          h('p', {}, 'Nothing matches the filters you have on. Clear them to shuffle everything.'),
+          h(
+            'button',
+            {
+              class: 'btn',
+              onclick: () => {
+                libraryState.q = '';
+                libraryState.star = false;
+                libraryState.tagIds.clear();
+                start();
+              },
+            },
+            icon('x'),
+            'Clear filters'
+          )
+        );
+      }
+      return;
+    }
+
+    starBtn.hidden = false;
+    savebar.hidden = false;
+    reshuffle(pool);
     renderCurrent();
   }
 
   container.append(
     topbar({ title: 'Shuffle', back: true, actions: [starBtn] }),
+    chiprow,
     stage,
-    h(
-      'div',
-      { class: 'savebar' },
-      h(
-        'button',
-        { class: 'btn primary block', onclick: next },
-        icon('shuffle'),
-        'Next quote'
-      )
-    )
+    savebar
   );
-
-  renderCurrent();
+  start();
 }

@@ -51,7 +51,9 @@ function sortEntries(entries, sort) {
   return entries.sort(byDateDesc);
 }
 
-function applyFilters(entries) {
+// Exported so Shuffle can draw from exactly the set the library is showing
+// (note: sorts in place — hand it a copy).
+export function applyFilters(entries) {
   let out = entries;
   if (libraryState.star) out = out.filter((e) => e.starred);
   if (libraryState.tagIds.size) {

@@ -507,6 +507,10 @@ details.reflection textarea {
   font-size: 1.35rem;
 }
 
+.shuffle-filters { padding-top: 0; }
+
+.shuffle-filters-label { font-size: 0.8rem; color: var(--muted); }
+
 /* ---------- Browse ---------- */
 
 .browse-section { margin-top: 20px; }
