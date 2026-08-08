@@ -32,7 +32,7 @@ Then open <http://localhost:8123>.
 
 ## Data model
 
-Stores: `entries`, `tags` (kind = `book` | `topic`, author lives on book tags),
+Stores: `entries`, `tags` (kind = `book` | `topic` | `bible`, author lives on book tags),
 `entry_tags`, plus sync bookkeeping (`meta`, `sync_deletes` tombstone outbox).
 Every record has a stable UUID `id` plus `created_at` / `updated_at` ISO
 timestamps; sync and JSON import both merge by id with last-write-wins.

@@ -1,7 +1,8 @@
 // Library (home) — §8.1: reverse-chron list, search, filter chips, sort, star
 // filter, resurface-random, floating "+".
 import { listEntriesFull, toggleStar, tagCounts, listTags } from '../store.js';
-import { h, icon, fmtDate, debounce, topbar } from '../ui.js';
+import { BIBLE_KIND, bibleOrder } from '../bible.js';
+import { h, icon, fmtDate, debounce, topbar, tagIcon, sourceBits } from '../ui.js';
 
 // Kept across navigations so Browse can hand off a tag filter and back-nav
 // returns to the same filtered view.
@@ -20,6 +21,7 @@ function matches(entry, q) {
     entry.page,
     entry.book?.name,
     entry.book?.author,
+    entry.bible?.name,
     ...entry.topics.map((t) => t.name),
   ]
     .filter(Boolean)
@@ -41,6 +43,12 @@ function sortEntries(entries, sort) {
       if (ka && kb) {
         const cmp = ka.localeCompare(kb, undefined, { sensitivity: 'base' });
         if (cmp) return cmp;
+        // Within one book, scripture reads Genesis to Revelation rather than
+        // newest first.
+        if (sort === 'book' && (a.bible || b.bible)) {
+          const order = bibleOrder(a.bible?.name) - bibleOrder(b.bible?.name);
+          if (order) return order;
+        }
         return byDateDesc(a, b);
       }
       if (ka) return -1; // entries without a book/author sort last
@@ -79,7 +87,7 @@ function tagFilterChip(tag, count, onToggle) {
         onToggle();
       },
     },
-    tag.kind === 'book' ? icon('book') : null,
+    tagIcon(tag.kind),
     tag.name,
     h('span', { class: 'count' }, String(count))
   );
@@ -93,14 +101,19 @@ function tagFilterChip(tag, count, onToggle) {
 function openTagSheet(allTags, entries, usedTagIds, onChange) {
   const candidateTags = allTags.filter((t) => usedTagIds.has(t.id) || libraryState.tagIds.has(t.id));
   const books = candidateTags.filter((t) => t.kind === 'book');
+  const bibleBooks = candidateTags
+    .filter((t) => t.kind === BIBLE_KIND)
+    .sort((a, b) => bibleOrder(a.name) - bibleOrder(b.name));
   const topics = candidateTags.filter((t) => t.kind === 'topic');
   let q = '';
 
   const close = () => overlay.remove();
 
   const bookWrap = h('div', { class: 'chipwrap' });
+  const bibleWrap = h('div', { class: 'chipwrap' });
   const topicWrap = h('div', { class: 'chipwrap' });
   const bookSection = h('div', { class: 'sheet-section' }, h('h3', {}, 'Books'), bookWrap);
+  const bibleSection = h('div', { class: 'sheet-section' }, h('h3', {}, 'Books of the Bible'), bibleWrap);
   const topicSection = h('div', { class: 'sheet-section' }, h('h3', {}, 'Topics'), topicWrap);
   const emptyMsg = h('p', { class: 'hint' }, 'No tags match your search.');
 
@@ -115,13 +128,17 @@ function openTagSheet(allTags, entries, usedTagIds, onChange) {
     // it from the list — unless it's already selected, so it stays reachable
     // to deselect even if the current combination has emptied out.
     const visible = (t) => libraryState.tagIds.has(t.id) || (counts.get(t.id) || 0) > 0;
-    const fb = books.filter((t) => visible(t) && (!ql || t.name.toLowerCase().includes(ql)));
-    const ft = topics.filter((t) => visible(t) && (!ql || t.name.toLowerCase().includes(ql)));
+    const match = (t) => visible(t) && (!ql || t.name.toLowerCase().includes(ql));
+    const fb = books.filter(match);
+    const fbible = bibleBooks.filter(match);
+    const ft = topics.filter(match);
     bookWrap.replaceChildren(...fb.map((t) => tagFilterChip(t, counts.get(t.id) || 0, toggle)));
+    bibleWrap.replaceChildren(...fbible.map((t) => tagFilterChip(t, counts.get(t.id) || 0, toggle)));
     topicWrap.replaceChildren(...ft.map((t) => tagFilterChip(t, counts.get(t.id) || 0, toggle)));
     bookSection.hidden = fb.length === 0;
+    bibleSection.hidden = fbible.length === 0;
     topicSection.hidden = ft.length === 0;
-    emptyMsg.hidden = fb.length + ft.length > 0;
+    emptyMsg.hidden = fb.length + fbible.length + ft.length > 0;
     emptyMsg.textContent = ql
       ? 'No tags match your search.'
       : 'No other tags overlap with your selection.';
@@ -150,7 +167,7 @@ function openTagSheet(allTags, entries, usedTagIds, onChange) {
         h('button', { class: 'iconbtn', 'aria-label': 'Close', onclick: close }, icon('x'))
       ),
       searchInput,
-      h('div', { class: 'sheet-body' }, bookSection, topicSection, emptyMsg),
+      h('div', { class: 'sheet-body' }, bookSection, bibleSection, topicSection, emptyMsg),
       h(
         'div',
         { class: 'sheet-actions' },
@@ -191,18 +208,13 @@ function entryCard(entry, onStarChange) {
     icon('star')
   );
 
-  const sourceBits = [];
-  if (entry.book) {
-    sourceBits.push(h('span', { class: 'bookname' }, entry.book.name));
-    if (entry.book.author) sourceBits.push(h('span', {}, `— ${entry.book.author}`));
-  }
-  if (entry.page) sourceBits.push(h('span', {}, `· p. ${entry.page}`));
+  const source = sourceBits(entry);
 
   return h(
     'article',
     { class: 'card', onclick: () => (location.hash = `#/entry/${entry.id}`) },
     h('div', { class: 'quote' }, entry.quote),
-    sourceBits.length ? h('div', { class: 'meta' }, ...sourceBits) : null,
+    source.length ? h('div', { class: 'meta' }, ...source) : null,
     entry.topics.length
       ? h(
           'div',
@@ -272,7 +284,7 @@ export async function renderLibrary(container) {
             renderList();
           },
         },
-        tag.kind === 'book' ? icon('book') : null,
+        tagIcon(tag.kind),
         tag.name,
         icon('x')
       );

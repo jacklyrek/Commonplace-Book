@@ -408,6 +408,23 @@ textarea.quotebox { font-family: var(--serif); min-height: 150px; }
 
 .chipwrap { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* Nested picker inside a field — the books of the Bible under Book. */
+.subfield {
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+
+.subfield > label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
 .newbook {
   display: flex;
   flex-direction: column;

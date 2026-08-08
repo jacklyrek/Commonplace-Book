@@ -1,7 +1,7 @@
 // Entry detail — §8.3: full quote, source, topics, reflection,
 // star / edit / delete.
 import { getEntryFull, toggleStar, deleteEntry } from '../store.js';
-import { h, icon, fmtDate, toast, topbar, confirmDialog } from '../ui.js';
+import { h, icon, fmtDate, toast, topbar, confirmDialog, sourceBits } from '../ui.js';
 import { libraryState } from './library.js';
 
 export async function renderEntryDetail(container, entryId) {
@@ -44,12 +44,7 @@ export async function renderEntryDetail(container, entryId) {
     location.hash = '#/';
   };
 
-  const sourceBits = [];
-  if (entry.book) {
-    sourceBits.push(h('span', { class: 'bookname' }, entry.book.name));
-    if (entry.book.author) sourceBits.push(` — ${entry.book.author}`);
-  }
-  if (entry.page) sourceBits.push(`${sourceBits.length ? ' · ' : ''}p. ${entry.page}`);
+  const source = sourceBits(entry);
 
   // Build the sections, then drop the empty ones. `container.append` is the
   // native DOM method, which stringifies a null argument to the text "null" —
@@ -57,7 +52,7 @@ export async function renderEntryDetail(container, entryId) {
   // reflection would otherwise render the literal word "null" in its place.
   const sections = [
     topbar({
-      title: entry.book ? entry.book.name : 'Entry',
+      title: entry.bible?.name || entry.book?.name || 'Entry',
       back: true,
       actions: [
         starBtn,
@@ -74,7 +69,7 @@ export async function renderEntryDetail(container, entryId) {
       ],
     }),
     h('blockquote', { class: 'detail-quote' }, entry.quote),
-    sourceBits.length ? h('div', { class: 'detail-source' }, ...sourceBits) : null,
+    source.length ? h('div', { class: 'detail-source' }, ...source) : null,
     entry.topics.length
       ? h(
           'div',

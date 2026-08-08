@@ -1,4 +1,5 @@
 // Small DOM + UI helpers shared by all views.
+import { BIBLE_KIND } from './bible.js';
 
 // Hyperscript-style element builder. Children may be nodes, strings, arrays, or null.
 export function h(tag, attrs = {}, ...children) {
@@ -49,6 +50,30 @@ export function icon(name) {
   svg.setAttribute('aria-hidden', 'true');
   svg.innerHTML = ICON_PATHS[name] || '';
   return svg;
+}
+
+// Books and books of the Bible carry the book mark; topics stand bare.
+export const tagIcon = (kind) => (kind === 'book' || kind === BIBLE_KIND ? icon('book') : null);
+
+/* ---------------- entry source line ---------------- */
+
+// The "where it's from" line under a quote — book, book of the Bible, author,
+// page — shared by the library card, entry detail and shuffle so the three
+// can't drift apart. Separators live inside the spans, so the line reads right
+// both in a flex row (cards) and as running text (detail).
+export function sourceBits(entry) {
+  const bits = [];
+  if (entry.book) {
+    bits.push(h('span', { class: 'bookname' }, entry.book.name));
+    // For scripture the book of the Bible is the half worth reading, so it
+    // takes the author's place: "Bible — Romans".
+    if (entry.bible) bits.push(h('span', {}, ` — ${entry.bible.name}`));
+    else if (entry.book.author) bits.push(h('span', {}, ` — ${entry.book.author}`));
+  } else if (entry.bible) {
+    bits.push(h('span', { class: 'bookname' }, entry.bible.name));
+  }
+  if (entry.page) bits.push(h('span', {}, `${bits.length ? ' · ' : ''}p. ${entry.page}`));
+  return bits;
 }
 
 /* ---------------- misc ---------------- */

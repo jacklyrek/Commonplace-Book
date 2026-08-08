@@ -1,5 +1,6 @@
 // CRUD operations over the IndexedDB stores (§4 data model).
 import { dbPromise, uid, now, cleanText, markDirty } from './db.js';
+import { BIBLE_KIND, canonicalBibleBook } from './bible.js';
 import { scheduleSync } from './sync.js';
 
 /* ---------------- sync outboxes ---------------- */
@@ -124,6 +125,34 @@ export async function ensureTag(name, kind, author = null) {
   return tag;
 }
 
+// Books of the Bible are matched on the book they name rather than on the
+// stored spelling, so a tag saved earlier as "1 Cor" is reused instead of being
+// duplicated by "1 Corinthians". New ones are stored under the canonical name.
+export async function ensureBibleTag(bookName) {
+  const canonical = canonicalBibleBook(bookName) || bookName.trim();
+  const key = canonical.toLowerCase();
+  const db = await dbPromise;
+  const existing = (await db.getAllFromIndex('tags', 'kind', BIBLE_KIND)).find(
+    (t) => (canonicalBibleBook(t.name) || t.name.trim()).toLowerCase() === key
+  );
+  if (existing) return existing;
+
+  const tag = {
+    id: uid(),
+    name: canonical,
+    kind: BIBLE_KIND,
+    author: null,
+    created_at: now(),
+    updated_at: now(),
+  };
+  const tx = db.transaction(['tags', 'sync_dirty'], 'readwrite');
+  tx.objectStore('tags').put(tag);
+  markDirty(tx, 'tags', tag.id);
+  await tx.done;
+  scheduleSync();
+  return tag;
+}
+
 /* ---------------- entry_tags ---------------- */
 
 // Replaces the entry's tag set with exactly tagIds (diff-based, preserves timestamps).
@@ -163,21 +192,30 @@ export async function tagsForEntry(entryId) {
 
 /* ---------------- joined reads ---------------- */
 
-function attachTags(entry, tagsById, linksByEntry) {
-  const tags = (linksByEntry.get(entry.id) || [])
-    .map((l) => tagsById.get(l.tag_id))
-    .filter(Boolean);
+// The joined shape every view reads: the entry plus its tags split by kind.
+// `bible` is the book of the Bible, which sits alongside the Bible book tag
+// rather than replacing it — an entry has both.
+function withTags(entry, tags) {
   return {
     ...entry,
     tags,
     book: tags.find((t) => t.kind === 'book') || null,
+    bible: tags.find((t) => t.kind === BIBLE_KIND) || null,
     topics: tags
       .filter((t) => t.kind === 'topic')
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
   };
 }
 
-// All entries with .tags / .book / .topics attached (personal scale: in-memory join is fine).
+function attachTags(entry, tagsById, linksByEntry) {
+  const tags = (linksByEntry.get(entry.id) || [])
+    .map((l) => tagsById.get(l.tag_id))
+    .filter(Boolean);
+  return withTags(entry, tags);
+}
+
+// All entries with .tags / .book / .bible / .topics attached (personal scale:
+// in-memory join is fine).
 export async function listEntriesFull() {
   const db = await dbPromise;
   const [entries, tags, links] = await Promise.all([
@@ -210,14 +248,6 @@ export function tagCounts(entries, baseTagIds = new Set()) {
 export async function getEntryFull(id) {
   const entry = await getEntry(id);
   if (!entry) return null;
-  const tags = await tagsForEntry(id);
-  return {
-    ...entry,
-    tags,
-    book: tags.find((t) => t.kind === 'book') || null,
-    topics: tags
-      .filter((t) => t.kind === 'topic')
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
-  };
+  return withTags(entry, await tagsForEntry(id));
 }
 

@@ -2,7 +2,7 @@
 // including photo→OCR capture — works fully offline (§9). Cache-first for all
 // same-origin GETs. VERSION is auto-stamped with the commit SHA at deploy time
 // (see .github/workflows/deploy.yml); the value below is just a local fallback.
-const VERSION = 'cb-v16';
+const VERSION = 'cb-v17';
 const CACHE = `commonplace-${VERSION}`;
 
 const ASSETS = [
@@ -12,6 +12,7 @@ const ASSETS = [
   './css/app.css',
   './js/app.js',
   './js/db.js',
+  './js/bible.js',
   './js/store.js',
   './js/ui.js',
   './js/images.js',

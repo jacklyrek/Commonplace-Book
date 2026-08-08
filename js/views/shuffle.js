@@ -6,7 +6,7 @@
 // picks clustering repeats.
 import { listEntriesFull, listTags, toggleStar } from '../store.js';
 import { libraryState, applyFilters } from './library.js';
-import { h, icon, topbar } from '../ui.js';
+import { h, icon, topbar, tagIcon, sourceBits } from '../ui.js';
 
 let deck = [];
 let lastId = null;
@@ -73,12 +73,7 @@ export async function renderShuffle(container) {
     lastId = entry.id;
     starBtn.classList.toggle('starred', entry.starred);
 
-    const sourceBits = [];
-    if (entry.book) {
-      sourceBits.push(h('span', { class: 'bookname' }, entry.book.name));
-      if (entry.book.author) sourceBits.push(` — ${entry.book.author}`);
-    }
-    if (entry.page) sourceBits.push(`${sourceBits.length ? ' · ' : ''}p. ${entry.page}`);
+    const source = sourceBits(entry);
 
     // replaceChildren (like container.append) stringifies a null argument to
     // the text "null" instead of skipping it, so filter absent sections out
@@ -86,7 +81,7 @@ export async function renderShuffle(container) {
     card.replaceChildren(
       ...[
         h('blockquote', { class: 'detail-quote shuffle-quote' }, entry.quote),
-        sourceBits.length ? h('div', { class: 'detail-source' }, ...sourceBits) : null,
+        source.length ? h('div', { class: 'detail-source' }, ...source) : null,
         entry.topics.length
           ? h(
               'div',
@@ -124,7 +119,7 @@ export async function renderShuffle(container) {
               h(
                 'span',
                 { class: 'chip small' },
-                l.kind === 'book' ? icon('book') : l.kind === 'star' ? icon('star') : null,
+                l.kind === 'star' ? icon('star') : tagIcon(l.kind),
                 l.name
               )
             ),

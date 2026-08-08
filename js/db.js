@@ -2,6 +2,7 @@
 // Schema is sync-ready for Phase 2: every record has a stable UUID `id`
 // plus `created_at` / `updated_at` ISO timestamps (last-write-wins later).
 import { openDB } from '../vendor/idb/idb.js';
+import { BIBLE_KIND, findMisfiledBibleTopics } from './bible.js';
 
 // Optional text fields must be real null when absent — older builds could store
 // the string "null", which then rendered literally. Used on save, import, and
@@ -12,7 +13,7 @@ export function cleanText(value) {
   return !trimmed || trimmed === 'null' || trimmed === 'undefined' ? null : value;
 }
 
-export const dbPromise = openDB('commonplace-book', 5, {
+export const dbPromise = openDB('commonplace-book', 6, {
   async upgrade(db, oldVersion, newVersion, tx) {
     if (oldVersion < 1) {
       const entries = db.createObjectStore('entries', { keyPath: 'id' });
@@ -111,6 +112,24 @@ export const dbPromise = openDB('commonplace-book', 5, {
           markDirty(tx, 'entries', entry.id);
         }
         cursor = await cursor.continue();
+      }
+    }
+
+    if (oldVersion >= 1 && oldVersion < 6) {
+      // v6: a book of the Bible is its own kind of tag, picked from a submenu
+      // under Book. Before this it had nowhere to live but the topic list, next
+      // to a "Bible" book tag — so move those across. findMisfiledBibleTopics
+      // is deliberately strict about which topics qualify: plenty of them share
+      // a name with a book (Wisdom, Job, Acts) and must stay topics.
+      //
+      // updated_at is bumped so the new kind wins last-write-wins against the
+      // copy any other device still holds, and each tag is queued for push.
+      const tags = await tx.objectStore('tags').getAll();
+      const entryTags = await tx.objectStore('entry_tags').getAll();
+      const migrated_at = new Date().toISOString();
+      for (const tag of findMisfiledBibleTopics(tags, entryTags)) {
+        tx.objectStore('tags').put({ ...tag, kind: BIBLE_KIND, updated_at: migrated_at });
+        markDirty(tx, 'tags', tag.id);
       }
     }
   },

@@ -1,5 +1,13 @@
 // Add / Edit entry — §8.2, including the photo → crop → OCR → edit flow (§6).
-import { getEntryFull, saveEntry, setEntryTags, ensureTag, listTags } from '../store.js';
+import { getEntryFull, saveEntry, setEntryTags, ensureTag, ensureBibleTag, listTags } from '../store.js';
+import {
+  BIBLE_BOOK_NAME,
+  BIBLE_KIND,
+  TESTAMENTS,
+  bibleOrder,
+  canonicalBibleBook,
+  isBibleSource,
+} from '../bible.js';
 import { h, icon, toast, topbar, showProgress } from '../ui.js';
 import { downscaleImage } from '../images.js';
 import { openCropper } from '../crop.js';
@@ -13,8 +21,17 @@ export async function renderEntryForm(container, entryId = null) {
     return;
   }
 
-  const bookTags = await listTags('book');
+  const allBookTags = await listTags('book');
   const topicTags = await listTags('topic');
+  // Books of the Bible already in use, in Genesis-to-Revelation order — the
+  // quick picks under the Bible chip.
+  const bibleTags = (await listTags(BIBLE_KIND)).sort((a, b) => bibleOrder(a.name) - bibleOrder(b.name));
+
+  // The Bible is a book like any other, but it gets its own chip up front
+  // because choosing it opens a submenu of its books. If the tag already
+  // exists that's the one the chip stands for, author and all.
+  const bibleSourceTag = allBookTags.find((t) => isBibleSource(t.name)) || null;
+  const bookTags = allBookTags.filter((t) => t !== bibleSourceTag);
 
   const state = {
     quote: existing?.quote || '',
@@ -23,6 +40,7 @@ export async function renderEntryForm(container, entryId = null) {
     starred: existing?.starred || false,
     bookName: existing?.book?.name || '',
     bookAuthor: existing?.book?.author || '',
+    bible: existing?.bible ? canonicalBibleBook(existing.bible.name) || existing.bible.name : '',
     topics: existing ? existing.topics.map((t) => t.name) : [],
   };
 
@@ -108,10 +126,17 @@ export async function renderEntryForm(container, entryId = null) {
     },
   });
 
-  /* ---------- book picker: tap one existing book, or create a new one ---------- */
+  /* ---------- book picker: tap the Bible, an existing book, or create one ---------- */
 
   const bookChipWrap = h('div', { class: 'chipwrap' });
   const authorHint = h('div', { class: 'hint' });
+  const bibleChipWrap = h('div', { class: 'chipwrap' });
+  const bibleField = h(
+    'div',
+    { class: 'subfield', hidden: true },
+    h('label', {}, 'Book of the Bible'),
+    bibleChipWrap
+  );
 
   const newBookName = h('input', {
     class: 'input',
@@ -121,7 +146,7 @@ export async function renderEntryForm(container, entryId = null) {
     oninput: (e) => {
       state.bookName = e.target.value;
       state.bookAuthor = newBookAuthor.value;
-      renderBookChips();
+      renderBookField();
     },
   });
   const newBookAuthor = h('input', {
@@ -136,14 +161,16 @@ export async function renderEntryForm(container, entryId = null) {
   // Open by default when there are no books to pick from yet.
   const newBookPanel = h(
     'div',
-    { class: 'newbook', hidden: bookTags.length > 0 },
+    { class: 'newbook', hidden: allBookTags.length > 0 },
     newBookName,
     newBookAuthor
   );
 
   function selectedBook() {
-    return bookTags.find((t) => t.name.toLowerCase() === state.bookName.trim().toLowerCase());
+    return allBookTags.find((t) => t.name.toLowerCase() === state.bookName.trim().toLowerCase());
   }
+
+  const bibleSelected = () => isBibleSource(state.bookName);
 
   function openNewBook(open) {
     newBookPanel.hidden = !open;
@@ -151,6 +178,7 @@ export async function renderEntryForm(container, entryId = null) {
       // Whatever is typed in the panel becomes the (new) book.
       state.bookName = newBookName.value;
       state.bookAuthor = newBookAuthor.value;
+      state.bible = '';
       newBookName.focus();
     } else {
       newBookName.value = '';
@@ -158,9 +186,51 @@ export async function renderEntryForm(container, entryId = null) {
     }
   }
 
+  function selectBook(name, author) {
+    state.bookName = name;
+    state.bookAuthor = author || '';
+    // A book of the Bible only means anything while the Bible is the book.
+    if (!isBibleSource(name)) state.bible = '';
+    openNewBook(false);
+  }
+
+  function clearBook() {
+    state.bookName = '';
+    state.bookAuthor = '';
+    state.bible = '';
+  }
+
+  async function chooseBibleBook() {
+    const choice = await openBibleSheet(state.bible);
+    if (choice) {
+      state.bible = choice;
+      renderBookField();
+    }
+  }
+
   function renderBookChips() {
     const selected = selectedBook();
+    const onBible = bibleSelected();
     bookChipWrap.replaceChildren(
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `chip ${onBible ? 'active' : ''}`,
+          onclick: () => {
+            if (onBible) {
+              clearBook(); // tap again to deselect
+            } else {
+              selectBook(bibleSourceTag?.name || BIBLE_BOOK_NAME, bibleSourceTag?.author);
+              // Picking the Bible is only half the answer — go straight to which book.
+              if (!state.bible) chooseBibleBook();
+            }
+            renderBookField();
+          },
+        },
+        icon('book'),
+        bibleSourceTag?.name || BIBLE_BOOK_NAME
+      ),
       ...bookTags.map((t) =>
         h(
           'button',
@@ -169,15 +239,11 @@ export async function renderEntryForm(container, entryId = null) {
             class: `chip ${selected?.id === t.id ? 'active' : ''}`,
             onclick: () => {
               if (selected?.id === t.id) {
-                // Tap again to deselect.
-                state.bookName = '';
-                state.bookAuthor = '';
+                clearBook(); // tap again to deselect
               } else {
-                state.bookName = t.name;
-                state.bookAuthor = t.author || '';
-                openNewBook(false);
+                selectBook(t.name, t.author);
               }
-              renderBookChips();
+              renderBookField();
             },
           },
           icon('book'),
@@ -191,7 +257,7 @@ export async function renderEntryForm(container, entryId = null) {
           class: `chip ${!newBookPanel.hidden ? 'active' : ''}`,
           onclick: () => {
             openNewBook(newBookPanel.hidden);
-            renderBookChips();
+            renderBookField();
           },
         },
         icon('plus'),
@@ -199,6 +265,50 @@ export async function renderEntryForm(container, entryId = null) {
       )
     );
     authorHint.textContent = selectedBook()?.author ? `by ${selectedBook().author}` : '';
+  }
+
+  // The submenu under the Bible chip: the books already in use as one-tap
+  // chips, and the full canon a tap further in.
+  function renderBibleChips() {
+    bibleField.hidden = !bibleSelected();
+    if (bibleField.hidden) return;
+
+    const options = bibleTags.map((t) => ({
+      value: canonicalBibleBook(t.name) || t.name,
+      label: t.name,
+    }));
+    if (state.bible && !options.some((o) => o.value === state.bible)) {
+      options.push({ value: state.bible, label: state.bible });
+    }
+    options.sort((a, b) => bibleOrder(a.value) - bibleOrder(b.value));
+
+    bibleChipWrap.replaceChildren(
+      ...options.map((o) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `chip ${o.value === state.bible ? 'active' : ''}`,
+            onclick: () => {
+              state.bible = o.value === state.bible ? '' : o.value;
+              renderBibleChips();
+            },
+          },
+          o.label
+        )
+      ),
+      h(
+        'button',
+        { type: 'button', class: 'chip', onclick: chooseBibleBook },
+        icon('search'),
+        'All books'
+      )
+    );
+  }
+
+  function renderBookField() {
+    renderBookChips();
+    renderBibleChips();
   }
 
   /* ---------- topic tags: tap to toggle existing, add new below ---------- */
@@ -301,6 +411,10 @@ export async function renderEntryForm(container, entryId = null) {
         const book = await ensureTag(state.bookName, 'book', state.bookAuthor);
         tagIds.push(book.id);
       }
+      if (bibleSelected() && state.bible) {
+        const bibleBook = await ensureBibleTag(state.bible);
+        tagIds.push(bibleBook.id);
+      }
       for (const name of state.topics) {
         const topic = await ensureTag(name, 'topic');
         tagIds.push(topic.id);
@@ -347,6 +461,7 @@ export async function renderEntryForm(container, entryId = null) {
       h('label', {}, 'Book'),
       bookChipWrap,
       authorHint,
+      bibleField,
       newBookPanel
     ),
     h(
@@ -372,6 +487,90 @@ export async function renderEntryForm(container, entryId = null) {
   );
 
   autogrow(quoteBox);
-  renderBookChips();
+  renderBookField();
   renderTopicChips();
+}
+
+/* ---------- the Bible submenu: every book, Old then New Testament ---------- */
+
+// Bottom sheet over the form (same shape as the Library's tag filter), with a
+// search box because 66 chips is a lot to scan. Resolves with the book chosen,
+// or null if it was dismissed — in which case the current pick stands.
+function openBibleSheet(current) {
+  return new Promise((resolve) => {
+    const close = (choice) => {
+      overlay.remove();
+      resolve(choice);
+    };
+
+    const sections = TESTAMENTS.map((testament) => {
+      const wrap = h('div', { class: 'chipwrap' });
+      return {
+        books: testament.books,
+        wrap,
+        el: h('div', { class: 'sheet-section' }, h('h3', {}, testament.name), wrap),
+      };
+    });
+    const emptyMsg = h('p', { class: 'hint', hidden: true }, 'No book matches your search.');
+
+    let q = '';
+    const renderSections = () => {
+      const ql = q.trim().toLowerCase();
+      // Match on the typed text, but also on what it resolves to, so "1 Cor"
+      // and "Song of Songs" find their book.
+      const canonical = ql ? canonicalBibleBook(ql) : null;
+      let shown = 0;
+      for (const section of sections) {
+        const books = section.books.filter(
+          (book) => !ql || book.toLowerCase().includes(ql) || book === canonical
+        );
+        shown += books.length;
+        section.wrap.replaceChildren(
+          ...books.map((book) =>
+            h(
+              'button',
+              {
+                type: 'button',
+                class: `chip ${book === current ? 'active' : ''}`,
+                onclick: () => close(book),
+              },
+              book
+            )
+          )
+        );
+        section.el.hidden = books.length === 0;
+      }
+      emptyMsg.hidden = shown > 0;
+    };
+
+    const searchInput = h('input', {
+      class: 'input',
+      type: 'search',
+      placeholder: 'Search books…',
+      autocomplete: 'off',
+      oninput: (e) => {
+        q = e.target.value;
+        renderSections();
+      },
+    });
+
+    const overlay = h(
+      'div',
+      { class: 'overlay overlay-bottom', onclick: (e) => e.target === overlay && close(null) },
+      h(
+        'div',
+        { class: 'dialog sheet' },
+        h(
+          'div',
+          { class: 'sheet-header' },
+          h('h2', {}, 'Book of the Bible'),
+          h('button', { class: 'iconbtn', 'aria-label': 'Close', onclick: () => close(null) }, icon('x'))
+        ),
+        searchInput,
+        h('div', { class: 'sheet-body' }, ...sections.map((s) => s.el), emptyMsg)
+      )
+    );
+    document.getElementById('overlays').append(overlay);
+    renderSections();
+  });
 }

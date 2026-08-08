@@ -62,7 +62,7 @@ Books are modeled as a **kind of tag**, so browsing by book and browsing by topi
 **`tags`**
 - `id`
 - `name`
-- `kind` — `"book"` or `"topic"`
+- `kind` — `"book"`, `"topic"`, or `"bible"` (a book of the Bible)
 - `author` (nullable) — used only when `kind = "book"`
 
 **`entry_tags`** (many-to-many)
@@ -70,6 +70,8 @@ Books are modeled as a **kind of tag**, so browsing by book and browsing by topi
 
 **Rules**
 - An entry can have at most one `book`-kind tag and any number of `topic`-kind tags (soft rule; enforce in UI).
+- Choosing the Bible as the book opens a submenu of its books; the chosen one is a `bible`-kind tag
+  carried *alongside* the Bible book tag, so "all my scripture" and "just Romans" are both one filter.
 - "Browse by book" = filter entries by a `book` tag. "Browse by topic" = filter by a `topic` tag. Same filter path.
 - Page lives on the **entry** (per-quote); author lives on the **book tag**.
 

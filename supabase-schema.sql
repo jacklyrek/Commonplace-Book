@@ -18,7 +18,7 @@ create table public.tags (
   id         uuid primary key,
   user_id    uuid not null default auth.uid() references auth.users (id) on delete cascade,
   name       text,
-  kind       text,          -- 'book' | 'topic'
+  kind       text,          -- 'book' | 'topic' | 'bible' (a book of the Bible)
   author     text,          -- only for kind = 'book'
   created_at timestamptz,
   updated_at timestamptz not null,

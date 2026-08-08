@@ -120,6 +120,7 @@ export async function exportMarkdown() {
     for (const entry of group.entries) {
       for (const qline of entry.quote.split('\n')) lines.push(`> ${qline}`);
       const meta = [];
+      if (entry.bible) meta.push(entry.bible.name);
       if (entry.page) meta.push(`p. ${entry.page}`);
       if (entry.topics.length) meta.push(entry.topics.map((t) => `#${t.name.replace(/\s+/g, '-')}`).join(' '));
       meta.push(fmtDate(entry.created_at));
