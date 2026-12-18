@@ -7,8 +7,7 @@ import {
   clearConfig,
   getSession,
   signOut,
-  requestCode,
-  verifyCode,
+  signIn,
   syncNow,
   getLastSync,
 } from '../sync.js';
@@ -19,7 +18,6 @@ const THEME_KEY = 'cb-theme';
 
 function syncSection() {
   const group = h('div', { class: 'settings-group' });
-  let pendingEmail = null; // an email a code has been sent to, awaiting entry
 
   const render = async () => {
     const config = getConfig();
@@ -27,18 +25,18 @@ function syncSection() {
     group.replaceChildren(h('h2', {}, 'Sync'));
 
     if (!config) {
-      // Step 1: point the app at your Supabase project.
-      const urlInput = h('input', {
-        class: 'input',
-        type: 'url',
-        placeholder: 'https://your-project.supabase.co',
-        autocomplete: 'off',
-        autocapitalize: 'none',
-      });
+      // Step 1: point the app at your Firebase project.
       const keyInput = h('input', {
         class: 'input',
         type: 'text',
-        placeholder: 'anon public key',
+        placeholder: 'Web API key (AIza…)',
+        autocomplete: 'off',
+        autocapitalize: 'none',
+      });
+      const projectInput = h('input', {
+        class: 'input',
+        type: 'text',
+        placeholder: 'Project ID (e.g. commonplace-book-1a2b3)',
         autocomplete: 'off',
         autocapitalize: 'none',
         style: 'margin-top:8px',
@@ -50,25 +48,21 @@ function syncSection() {
           h(
             'span',
             { class: 'grow' },
-            'Connect your Supabase project',
-            h(
-              'span',
-              { class: 'sub' },
-              'One-time setup — see README + supabase-schema.sql. Everything still works offline.'
-            ),
-            urlInput,
+            'Connect your Firebase project',
+            h('span', { class: 'sub' }, 'One-time setup — see README. Everything still works offline.'),
             keyInput,
+            projectInput,
             h(
               'button',
               {
                 class: 'btn primary',
                 style: 'margin-top:10px',
                 onclick: () => {
-                  if (!/^https?:\/\/.+/.test(urlInput.value.trim())) {
-                    return toast('Enter the project URL (https://…).');
+                  if (!keyInput.value.trim()) return toast('Paste the Web API key.');
+                  if (!/^[a-z0-9-]+$/.test(projectInput.value.trim())) {
+                    return toast('Enter the project ID (lowercase letters, digits, dashes).');
                   }
-                  if (!keyInput.value.trim()) return toast('Paste the anon public key.');
-                  setConfig(urlInput.value, keyInput.value);
+                  setConfig(keyInput.value, projectInput.value);
                   toast('Project connected — now sign in.');
                   render();
                 },
@@ -82,95 +76,54 @@ function syncSection() {
     }
 
     if (!session) {
-      // Step 2: sign in with a one-time email code.
-      const signInRow = h('span', { class: 'grow' });
-      if (!pendingEmail) {
-        const emailInput = h('input', {
-          class: 'input',
-          type: 'email',
-          placeholder: 'you@example.com',
-          autocomplete: 'email',
-          autocapitalize: 'none',
-        });
-        signInRow.append(
-          'Sign in to sync',
-          h('span', { class: 'sub' }, `Project: ${config.url.replace(/^https?:\/\//, '')}`),
-          emailInput,
-          h(
-            'button',
-            {
-              class: 'btn primary',
-              style: 'margin-top:10px',
-              onclick: async (e) => {
-                const email = emailInput.value.trim();
-                if (!/.+@.+\..+/.test(email)) return toast('Enter your email address.');
-                e.currentTarget.disabled = true;
-                try {
-                  await requestCode(email);
-                  pendingEmail = email;
-                  toast('Code sent — check your email.');
-                  render();
-                } catch (err) {
-                  console.error(err);
-                  toast(err.message || 'Could not send the code.', 3500);
-                  e.currentTarget.disabled = false;
-                }
-              },
+      // Step 2: sign in with email + password (first sign-in creates the account).
+      const emailInput = h('input', {
+        class: 'input',
+        type: 'email',
+        placeholder: 'you@example.com',
+        autocomplete: 'email',
+        autocapitalize: 'none',
+      });
+      const passwordInput = h('input', {
+        class: 'input',
+        type: 'password',
+        placeholder: 'Password',
+        autocomplete: 'current-password',
+        style: 'margin-top:8px',
+      });
+      const signInRow = h(
+        'span',
+        { class: 'grow' },
+        'Sign in to sync',
+        h('span', { class: 'sub' }, `Project: ${config.projectId}. First sign-in creates your account.`),
+        emailInput,
+        passwordInput,
+        h(
+          'button',
+          {
+            class: 'btn primary',
+            style: 'margin-top:10px',
+            onclick: async (e) => {
+              const email = emailInput.value.trim();
+              if (!/.+@.+\..+/.test(email)) return toast('Enter your email address.');
+              if (passwordInput.value.length < 6) return toast('Password must be at least 6 characters.');
+              const btn = e.currentTarget;
+              btn.disabled = true;
+              try {
+                await signIn(email, passwordInput.value);
+                toast('Signed in — syncing…');
+                render();
+                syncNow().catch((err) => console.warn('Sync failed:', err));
+              } catch (err) {
+                console.error(err);
+                toast(err.message || 'Could not sign in.', 3500);
+                btn.disabled = false;
+              }
             },
-            'Send code'
-          )
-        );
-      } else {
-        const codeInput = h('input', {
-          class: 'input',
-          type: 'text',
-          inputmode: 'numeric',
-          placeholder: '6-digit code',
-          autocomplete: 'one-time-code',
-        });
-        signInRow.append(
-          `Enter the code sent to ${pendingEmail}`,
-          h('span', { class: 'sub' }, 'It may take a minute to arrive.'),
-          codeInput,
-          h(
-            'div',
-            { style: 'display:flex;gap:8px;margin-top:10px' },
-            h(
-              'button',
-              {
-                class: 'btn primary',
-                onclick: async (e) => {
-                  if (!codeInput.value.trim()) return toast('Enter the code from the email.');
-                  e.currentTarget.disabled = true;
-                  try {
-                    await verifyCode(pendingEmail, codeInput.value);
-                    pendingEmail = null;
-                    toast('Signed in — syncing…');
-                    render();
-                    syncNow().catch((err) => console.warn('Sync failed:', err));
-                  } catch (err) {
-                    console.error(err);
-                    toast(err.message || 'Could not verify the code.', 3500);
-                    e.currentTarget.disabled = false;
-                  }
-                },
-              },
-              'Verify'
-            ),
-            h(
-              'button',
-              {
-                class: 'btn',
-                onclick: () => {
-                  pendingEmail = null;
-                  render();
-                },
-              },
-              'Change email'
-            )
-          )
-        );
-      }
+          },
+          'Sign in'
+        )
+      );
       group.append(
         h('div', { class: 'settings-row' }, signInRow),
         h(
@@ -178,7 +131,7 @@ function syncSection() {
           {
             class: 'settings-row',
             onclick: async () => {
-              if (await confirmDialog('Disconnect this Supabase project?', { confirmLabel: 'Disconnect' })) {
+              if (await confirmDialog('Disconnect this Firebase project?', { confirmLabel: 'Disconnect' })) {
                 clearConfig();
                 render();
               }

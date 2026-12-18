@@ -39,7 +39,7 @@ This doc is the build spec. It's written to be handed to Claude Code. It specifi
 | OCR | **Tesseract.js** (WASM), English lang data | Runs entirely on-device. **Self-host** the worker/wasm/lang files — do not load from a CDN. |
 | Image crop | A small cropper (e.g. Cropper.js) or a hand-rolled canvas crop | Self-hosted. |
 | Camera | `<input type="file" accept="image/*" capture="environment">` | Most reliable way to open the camera on iOS Safari. |
-| Sync backend | **Supabase** (Postgres + Auth + Storage) recommended | See §7 for the decision and the Firebase alternative. |
+| Sync backend | **Firebase Firestore** (REST, no SDK) | Moved from Supabase, whose free tier pauses idle projects. See §7. |
 | Hosting | Static host: **GitHub Pages** or **Netlify** | App is fully static; no server to run. |
 
 **Whitelist rule of thumb:** every runtime asset (Tesseract, cropper, fonts) is served from the app's own origin. The *only* outbound network call is to the sync backend. See §9.
@@ -121,7 +121,9 @@ You chose **cloud sync**. Recommended approach:
 - When online and signed in, changes sync to the backend; changes from other devices sync down.
 - Last-write-wins on conflicts is acceptable for a single-user app (keep `updated_at` per record).
 
-**Recommended backend: Supabase.**
+**Backend: Firebase Firestore** (originally Supabase, moved because Supabase's free tier pauses idle projects and adding quotes is bursty). The notes below describe the original Supabase plan.
+
+**Original backend: Supabase.**
 - Relational model maps cleanly onto entries / tags / entry_tags.
 - Built-in Auth — use **email magic link or Apple sign-in** (avoids a Google login).
 - Supabase Storage bucket for synced photos.
@@ -150,7 +152,7 @@ You chose **cloud sync**. Recommended approach:
 - **Offline-first:** every feature except sync works with no network.
 - **Whitelist compatibility (important):** self-host all runtime assets so the app makes **no** third-party calls except to the sync backend. Domains to add to the Safari "Allowed Websites Only" list:
   - the app's own host (e.g. `your-name.github.io` or your Netlify subdomain)
-  - the sync backend (e.g. `<project-ref>.supabase.co`)
+  - the sync backend: `firestore.googleapis.com`, `identitytoolkit.googleapis.com`, `securetoken.googleapis.com`
 - **Privacy:** OCR is on-device; synced data goes only to your own backend account.
 - **Performance:** show progress during OCR; compress images before storing.
 - **iOS PWA notes:** installs via Safari only; local storage can be evicted — sync + export mitigate this.
@@ -172,7 +174,7 @@ You chose **cloud sync**. Recommended approach:
 entries with quote / optional reflection / optional page; book + topic tags; browse, search, sort, star; photo → crop → OCR → edit → save; IndexedDB; JSON + Markdown export/import; PWA install; dark mode; resurface-random.
 
 **Phase 2 — Sync:**
-add Supabase auth + sync of text records; then (optional) photo sync. Design the Phase 1 schema sync-ready (stable IDs + `updated_at`) so this layers on cleanly.
+add backend auth + sync of text records (originally Supabase, now Firebase Firestore); then (optional) photo sync. Design the Phase 1 schema sync-ready (stable IDs + `updated_at`) so this layers on cleanly.
 
 **Phase 3 — Nice-to-haves:**
 region-select OCR on the image; smarter conflict handling; tag rename/merge; stats.
@@ -181,7 +183,7 @@ region-select OCR on the image; smarter conflict handling; tag rename/merge; sta
 
 ## 12. Open Decisions
 
-- **Sync backend:** Supabase (recommended) vs Firebase Firestore.
+- **Sync backend:** ~~Supabase vs Firebase Firestore~~ — decided: Firestore.
 - **Photo sync:** sync compressed images vs keep photos local-only.
 - **Auth method:** email magic link vs Apple sign-in (avoid Google login).
 - **Framework:** vanilla JS (recommended) vs a light framework if the app grows.

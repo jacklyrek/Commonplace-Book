@@ -1,6 +1,6 @@
 # Commonplace Book
 
-A personal commonplace book PWA: vanilla HTML/CSS/JS (no build step, ES modules), IndexedDB for local storage, Supabase for sync. See [commonplace-book-design-doc.md](commonplace-book-design-doc.md) for the full spec.
+A personal commonplace book PWA: vanilla HTML/CSS/JS (no build step, ES modules), IndexedDB for local storage, Firebase Firestore (REST, no SDK) for sync. See [commonplace-book-design-doc.md](commonplace-book-design-doc.md) for the full spec.
 
 ## Service worker versioning — do this every time you change an app file
 
